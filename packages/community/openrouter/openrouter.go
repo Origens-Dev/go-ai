@@ -338,7 +338,17 @@ func hasHeader(headers map[string]string, key string) bool {
 
 func openAIMessages(messages []ai.Message) []map[string]any {
 	var out []map[string]any
+	var toolImages []ai.Part
+	flushToolImages := func() {
+		if len(toolImages) != 0 {
+			out = append(out, map[string]any{"role": "user", "content": openAIUserContent(toolImages)})
+			toolImages = nil
+		}
+	}
 	for _, message := range messages {
+		if message.Role != ai.RoleTool {
+			flushToolImages()
+		}
 		item := map[string]any{"role": string(message.Role)}
 		switch message.Role {
 		case ai.RoleSystem:
@@ -354,14 +364,37 @@ func openAIMessages(messages []ai.Message) []map[string]any {
 		case ai.RoleTool:
 			for _, part := range messageContent(message) {
 				if result, ok := part.(ai.ToolResultPart); ok {
-					out = append(out, map[string]any{"role": "tool", "tool_call_id": result.ToolCallID, "name": result.ToolName, "content": toolOutputText(result.Output)})
+					content := toolOutputText(result.Output)
+					images := toolResultImages(result.Output.Files)
+					if len(images) != 0 {
+						label := fmt.Sprintf("Images from tool %s (call %s)", result.ToolName, result.ToolCallID)
+						content += "\n" + label + " follow in the next user message."
+						toolImages = append(toolImages, ai.TextPart{Text: label})
+						toolImages = append(toolImages, images...)
+					}
+					out = append(out, map[string]any{"role": "tool", "tool_call_id": result.ToolCallID, "name": result.ToolName, "content": content})
 				}
 			}
 			continue
 		}
 		out = append(out, item)
 	}
+	flushToolImages()
 	return out
+}
+
+func toolResultImages(files []ai.ToolResultFile) []ai.Part {
+	var images []ai.Part
+	for _, file := range files {
+		if !strings.HasPrefix(file.MediaType, "image/") || (file.URL == "" && len(file.Data) == 0) {
+			continue
+		}
+		images = append(images, ai.FilePart{
+			MediaType: file.MediaType, Filename: file.Filename,
+			Data: ai.FileData{URL: file.URL, Data: file.Data},
+		})
+	}
+	return images
 }
 
 func messageContent(message ai.Message) []ai.Part {

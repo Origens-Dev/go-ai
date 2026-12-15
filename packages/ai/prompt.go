@@ -358,6 +358,11 @@ func validateFileData(data FileData, allowReferenceAndText bool) error {
 		if data.Text == "" {
 			return &SDKError{Kind: ErrInvalidPrompt, Message: "file data text must not be empty"}
 		}
+	case FileDataTypeApplicationReference:
+		if !allowReferenceAndText || strings.TrimSpace(data.Reference) == "" ||
+			len(data.Data) != 0 || data.URL != "" || data.Text != "" || len(data.ProviderReference) != 0 {
+			return &SDKError{Kind: ErrInvalidPrompt, Message: "application file data requires only an application reference"}
+		}
 	case FileDataTypeReference:
 		if !allowReferenceAndText {
 			return &SDKError{Kind: ErrInvalidPrompt, Message: "file data reference is not supported here"}

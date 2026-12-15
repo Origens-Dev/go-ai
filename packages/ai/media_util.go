@@ -21,6 +21,8 @@ const (
 	FileDataTypeText      = "text"
 	FileDataTypeURL       = "url"
 	FileDataTypeReference = "reference"
+	// FileDataTypeApplicationReference requires application-side resolution before a provider call.
+	FileDataTypeApplicationReference = "application-reference"
 
 	DefaultMaxDownloadSize int64 = 2 * 1024 * 1024 * 1024
 )

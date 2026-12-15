@@ -443,3 +443,49 @@ func streamResponse(body string) *http.Response {
 		Body:       io.NopCloser(bytes.NewBufferString(body)),
 	}
 }
+
+func TestOpenRouterPlacesToolImagesAfterParallelResults(t *testing.T) {
+	model := New(Settings{APIKey: "test-key", Client: fakeDoer{do: func(r *http.Request) (*http.Response, error) {
+		var request struct {
+			Messages []struct {
+				Role       string          `json:"role"`
+				ToolCallID string          `json:"tool_call_id"`
+				Content    json.RawMessage `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatal(err)
+		}
+		msgs := request.Messages
+		if len(msgs) != 6 || msgs[2].ToolCallID != "a" || msgs[3].ToolCallID != "b" ||
+			msgs[2].Role != "tool" || msgs[3].Role != "tool" || msgs[4].Role != "user" || msgs[5].Role != "user" {
+			t.Fatalf("messages = %#v", msgs)
+		}
+		for _, marker := range []string{"image_url", "data:image/png;base64,AQID", "https://example.com/render.jpeg", "call a", "call b"} {
+			if !bytes.Contains(msgs[4].Content, []byte(marker)) {
+				t.Fatalf("image message lacks %q: %s", marker, msgs[4].Content)
+			}
+		}
+		if !bytes.Contains(msgs[2].Content, []byte("top view")) || bytes.Contains(msgs[2].Content, []byte("AQID")) {
+			t.Fatalf("tool text = %s", msgs[2].Content)
+		}
+		return jsonResponse(`{"choices":[{"finish_reason":"stop","message":{"content":"aligned"}}]}`), nil
+	}}}).LanguageModel("google/gemini-2.5-flash")
+	_, err := model.DoGenerate(context.Background(), ai.LanguageModelCallOptions{Prompt: []ai.Message{
+		ai.UserMessage("Check the render."),
+		{Role: ai.RoleAssistant, Content: []ai.Part{
+			ai.ToolCallPart{ToolCallID: "a", ToolName: "render"},
+			ai.ToolCallPart{ToolCallID: "b", ToolName: "render"},
+		}},
+		ai.ToolMessage(ai.ToolResultPart{ToolCallID: "a", ToolName: "render",
+			Output: ai.ToolResultOutput{Type: "text", Value: "top view",
+				Files: []ai.ToolResultFile{{Data: []byte{1, 2, 3}, MediaType: "image/png"}}}}),
+		ai.ToolMessage(ai.ToolResultPart{ToolCallID: "b", ToolName: "render",
+			Output: ai.ToolResultOutput{Type: "text", Value: "oblique view",
+				Files: []ai.ToolResultFile{{URL: "https://example.com/render.jpeg", MediaType: "image/jpeg"}}}}),
+		ai.UserMessage("Which view is clearer?"),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

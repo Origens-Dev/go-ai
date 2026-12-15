@@ -151,10 +151,12 @@ type ToolResultOutput struct {
 }
 
 type ToolResultFile struct {
-	Data      []byte
-	URL       string
-	MediaType string
-	Filename  string
+	// ApplicationReference is resolved by the application before calling a model.
+	ApplicationReference string `json:",omitempty"`
+	Data                 []byte
+	URL                  string
+	MediaType            string
+	Filename             string
 }
 
 type ToolResultPart struct {

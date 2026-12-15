@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.3 - 2026-12-14
+
+- Add application-owned references for prompt files and tool-result images.
+- Send OpenRouter tool-result images as image parts in a follow-up user message
+  after the tool results, preserving tool-call IDs and text.
+
 ## 0.1.0-alpha.2 - 2026-08-28
 
 - Added a first-class Google Gemini Developer API connector for API keys from
